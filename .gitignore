@@ -1,0 +1,32 @@
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# Build output
+build/
+dist/
+*.bin
+*.elf
+*.map
+*.csv
+
+# Generated SDK config (use sdkconfig.defaults instead)
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Binary images
+oled img/

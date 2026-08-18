@@ -1,0 +1,17 @@
+idf_component_register(
+    SRCS
+        ai_main.c
+        ai_news.c
+        ${CMAKE_SOURCE_DIR}/../src/ssd1306.c
+        ${CMAKE_SOURCE_DIR}/../src/keypad_standalone.c
+        ${CMAKE_SOURCE_DIR}/../src/hardware.c
+    INCLUDE_DIRS
+        .
+        include
+        ${CMAKE_SOURCE_DIR}/../include
+    REQUIRES
+        esp_http_client
+        nvs_flash
+        esp_event
+        esp_wifi
+)

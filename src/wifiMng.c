@@ -1,0 +1,172 @@
+#include <string.h>
+#include <stdint.h>
+#include <esp_mac.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#include <esp_system.h>
+#include <esp_event.h>
+#include <esp_log.h>
+//#include "esp_private/wifi.h" 
+#include "config.h"
+#include "wifiMng.h"
+#include "nvs_keys.h"
+
+
+static const char *TAG = "WIFI_MNG";
+
+static volatile uint32_t g_tx_packets_success = 0;
+static volatile uint32_t g_tx_packets_dropped = 0;
+
+
+static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data)
+{
+    if(event_base != WIFI_EVENT) return;
+
+    if (event_id == WIFI_EVENT_AP_STACONNECTED) 
+    {
+        wifi_event_ap_staconnected_t* event = (wifi_event_ap_staconnected_t*) event_data;
+        ESP_LOGI(TAG, "station "MACSTR" join, AID=%d", MAC2STR(event->mac), event->aid);
+    } 
+    else if (event_id == WIFI_EVENT_AP_STADISCONNECTED)
+    {
+        wifi_event_ap_stadisconnected_t* event = (wifi_event_ap_stadisconnected_t*) event_data;
+        ESP_LOGI(TAG, "station "MACSTR" leave, AID=%d, reason=NULL", MAC2STR(event->mac), event->aid);
+    }
+}
+
+
+static esp_err_t set_wifi_region() {
+    wifi_country_t country = {
+        .cc = "CN",      // Codice paese (EU per Europa)
+        .schan = 1,      // Canale iniziale
+        .nchan = 14,     // Numero di canali (1-13 per EU)
+        .policy = WIFI_COUNTRY_POLICY_AUTO,
+        #if CONFIG_SOC_WIFI_SUPPORT_5G
+        .wifi_5g_channel_mask = 0
+        #endif
+    };
+
+    esp_err_t err = esp_wifi_set_country(&country);
+    return err;
+}
+
+
+esp_err_t wifi_init(void)
+{
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_netif_create_default_wifi_ap();
+    esp_netif_create_default_wifi_sta();
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
+    ESP_ERROR_CHECK(set_wifi_region());
+    ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+    ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(84));
+
+    ESP_ERROR_CHECK(esp_wifi_config_80211_tx_rate(WIFI_IF_STA, WIFI_PHY_RATE_5M_L));
+#if CONFIG_SOC_WIFI_SUPPORT_5G
+    ESP_ERROR_CHECK(esp_wifi_set_band_mode(WIFI_BAND_MODE_AUTO));
+#endif
+    ESP_ERROR_CHECK(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL));
+
+    return ESP_OK;
+}
+
+
+void wifi_start_softap(void)
+{
+    wifi_config_t wifi_config = {
+        .ap = {
+            .ssid = DEFAULT_WIFI_SSID,
+            .password = DEFAULT_WIFI_PASS,
+            .ssid_len = strlen(DEFAULT_WIFI_SSID),
+            .channel = DEFAULT_WIFI_CHAN,
+            .authmode = DEFAULT_WIFI_AUTH,
+            .beacon_interval = 80,
+            .max_connection = DEFAULT_WIFI_MAX_CONN
+        }
+    };
+
+    if(read_string_from_flash(WIFI_SSID_KEY, (char *)&wifi_config.ap.ssid) != ESP_OK )
+    {
+        strlcpy((char *)&wifi_config.ap.ssid, DEFAULT_WIFI_SSID, sizeof(wifi_config.ap.ssid));
+    }
+    wifi_config.ap.ssid_len = strlen((char *)&wifi_config.ap.ssid);
+    if(read_string_from_flash(WIFI_PASS_KEY, (char *)&wifi_config.ap.password) != ESP_OK )
+    {
+        strlcpy((char *)&wifi_config.ap.password, DEFAULT_WIFI_PASS, sizeof(wifi_config.ap.password));
+    }
+    int32_t chan_tmp = DEFAULT_WIFI_CHAN;
+    if(read_int_from_flash(WIFI_CHAN_KEY, &chan_tmp) == ESP_OK )
+    {
+        wifi_config.ap.channel = (uint8_t)chan_tmp;
+    }
+    wifi_config.ap.authmode = DEFAULT_WIFI_AUTH;
+
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
+}
+
+
+void wifi_ap_clone(wifi_config_t *wifi_config, uint8_t *bssid)
+{
+    if( bssid != NULL )
+    {
+        ESP_ERROR_CHECK(esp_wifi_set_mac(WIFI_IF_AP, bssid));
+    }
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, wifi_config));
+}
+
+
+esp_err_t wifi_set_channel_safe(uint8_t new_channel)
+{
+    if( new_channel < 1 ) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    #if !CONFIG_SOC_WIFI_SUPPORT_5G
+    if( new_channel > 14 ) {
+        ESP_LOGW(TAG, "CSA Target channel=%d, This device does not support 5G channels", new_channel);
+        return ESP_ERR_INVALID_ARG;
+    }
+    #endif
+
+    uint8_t current_channel = 0;
+    wifi_second_chan_t second = WIFI_SECOND_CHAN_NONE;
+    esp_wifi_get_channel(&current_channel, &second);
+    if(current_channel == new_channel) {
+        return ESP_OK; // No need to switch
+    }
+
+    wifi_sta_list_t station_list;
+    esp_err_t err_list = esp_wifi_ap_get_sta_list(&station_list);
+    if (err_list == ESP_OK && station_list.num > 0) {
+        ESP_LOGW(TAG, "Forcing deauth of %d clients to switch channel", station_list.num);
+        esp_wifi_deauth_sta(0);
+        vTaskDelay(pdMS_TO_TICKS(100)); 
+    }
+    esp_err_t err = esp_wifi_set_channel(new_channel, WIFI_SECOND_CHAN_NONE);
+    if(err != ESP_OK) {
+        ESP_LOGW(TAG, "Channel switch failed (%s) - Radio locked", esp_err_to_name(err));
+    }
+    return err;
+}
+
+
+esp_err_t wifi_set_temporary_channel(uint8_t new_channel, uint32_t window)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+
+uint32_t wifi_get_sent_frames(void) 
+{
+    return g_tx_packets_success;
+}
+
+
+uint32_t wifi_get_dropped_frames(void) 
+{
+    return g_tx_packets_dropped;
+}
